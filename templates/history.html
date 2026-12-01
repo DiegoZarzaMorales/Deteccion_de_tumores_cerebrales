@@ -380,33 +380,51 @@
                           <strong>Resultado del análisis:</strong><br>
                           {{ study.result_summary or 'No hay un resumen disponible para este estudio.' }}
 
-                          {% set result_images = (study.result_images or '').split('|') if study.result_images else [] %}
-                          {% if result_images %}
+                          {% set result_entries = study.result_image_entries if study.result_image_entries is defined else [] %}
+                          {% if result_entries %}
                             <div class="mt-3 d-flex flex-column gap-3">
-                              {% for image_src in result_images %}
-                                {% if image_src %}
+                              {% for entry in result_entries %}
+                                {% if entry.src %}
                                   <div class="history-result-block">
                                     <img
-                                      src="{{ image_src }}"
+                                      src="{{ entry.src }}"
                                       alt="Resultado del análisis"
                                       title="Resultado del análisis"
                                       class="result-image-preview border"
                                     />
                                     <aside class="history-class-legend" aria-label="Significado de colores de clasificación">
-                                      <ul class="history-class-legend-list mb-0">
-                                        <li>
-                                          <span class="history-swatch history-swatch-ncr" aria-hidden="true"></span>
-                                          <span><strong>NCR</strong>: núcleo necrótico</span>
-                                        </li>
-                                        <li>
-                                          <span class="history-swatch history-swatch-ed" aria-hidden="true"></span>
-                                          <span><strong>ED</strong>: edema</span>
-                                        </li>
-                                        <li>
-                                          <span class="history-swatch history-swatch-et" aria-hidden="true"></span>
-                                          <span><strong>ET</strong>: tumor realzante</span>
-                                        </li>
-                                      </ul>
+                                      {% set class_summary = entry.class_summary if entry.class_summary is defined else [] %}
+                                      {% if class_summary %}
+                                        <ul class="history-class-legend-list mb-0">
+                                          {% for item in class_summary %}
+                                            {% set class_key = (item.name or '')|lower %}
+                                            <li>
+                                              <span class="history-swatch history-swatch-{{ class_key }}" aria-hidden="true"></span>
+                                              <span>
+                                                <strong>{{ item.name }}</strong>:
+                                                {% if class_key == 'ncr' %}núcleo necrótico{% elif class_key == 'ed' %}edema{% elif class_key == 'et' %}tumor realzante{% endif %}
+                                                {% if item.confidence_pct is defined and item.confidence_pct is not none %}
+                                                  {{ item.confidence_pct }}%
+                                                {% endif %}
+                                              </span>
+                                            </li>
+                                          {% endfor %}
+                                        </ul>
+                                      {% endif %}
+                                      <div class="mt-2 pt-2 border-top border-secondary-subtle small">
+                                        {% if entry.area and entry.area > 0 %}
+                                          <strong>Tamaño aproximado:</strong>
+                                          {% if entry.area_mm2 %}
+                                            {{ "%.1f" % entry.area_mm2 }} mm²
+                                          {% else %}
+                                            {{ entry.area }} px
+                                          {% endif %}
+                                        {% elif entry.legacy_missing_area %}
+                                          <strong>Tamaño aproximado:</strong> no guardado (vuelve a analizar)
+                                        {% else %}
+                                          <strong>Tamaño aproximado:</strong> no aplica
+                                        {% endif %}
+                                      </div>
                                     </aside>
                                   </div>
                                 {% endif %}

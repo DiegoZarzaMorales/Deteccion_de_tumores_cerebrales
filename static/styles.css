@@ -61,6 +61,28 @@ body.bg-body-tertiary {
 	padding: 0.35rem 0.5rem;
 }
 
+/* Colores de clasificación alineados al overlay de la figura (NCR/ED/ET). */
+.class-label {
+	font-weight: 700;
+}
+
+.class-label-ncr {
+	color: rgb(255, 38, 38);
+}
+
+.class-label-ed {
+	color: rgb(255, 235, 51);
+}
+
+.class-label-et {
+	color: rgb(38, 115, 255);
+}
+
+.class-label-sep {
+	color: rgba(255, 255, 255, 0.55);
+	font-weight: 600;
+}
+
 @media (min-width: 768px) {
 	.result-metrics-col {
 		padding-left: var(--result-panel-gap);

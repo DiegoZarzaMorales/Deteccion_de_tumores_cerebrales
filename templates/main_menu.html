@@ -67,7 +67,7 @@
           <div class="card-body p-4 p-md-5">
             <h1 class="h3 mb-2 text-center">Detección de Tumores Cerebrales</h1>
             <p class="text-secondary text-center mb-4">
-              Sube una imagen DICOM o un ZIP con varias imágenes, y la IA aproximará la región tumoral.
+              Suba una imagen DICOM o un ZIP con varias imágenes, y la IA aproximará la región tumoral
             </p>
 
             <form action="/predict" method="post" enctype="multipart/form-data">
@@ -110,7 +110,7 @@
                     />
                     <input type="hidden" name="model_weights" value="{{ default_model_weights }}" />
                     <div class="form-text">
-                      U-Net · modelo fijo <code>{{ default_model_weights }}</code>
+                      U-Net
                     </div>
                   {% endif %}
                 {% else %}
@@ -248,6 +248,14 @@
                                 {% if img.confidence_pct is defined and img.confidence_pct is not none %}
                                   <div>Confianza detección: {{ img.confidence_pct }}%</div>
                                 {% endif %}
+                                <div class="mt-1">
+                                  Tamaño aproximado:
+                                  {% if img.area_mm2 %}
+                                    {{ "%.1f" % img.area_mm2 }} mm²
+                                  {% else %}
+                                    {{ img.area }} px
+                                  {% endif %}
+                                </div>
                               </div>
                             {% else %}
                               <span class="badge text-bg-success mb-2">Tumor NO detectado</span>
@@ -255,6 +263,7 @@
                                 {% if img.confidence_pct is defined and img.confidence_pct is not none %}
                                   <div>Confianza detección: {{ img.confidence_pct }}%</div>
                                 {% endif %}
+                                <div class="small text-white-50 mt-1">Tamaño aproximado: no aplica</div>
                               </div>
                             {% endif %}
                           </div>
@@ -268,9 +277,12 @@
                                 {% if img.class_confidence_pct is defined and img.class_confidence_pct is not none %}
                                   <div>Confianza clasificación: {{ img.class_confidence_pct }}%</div>
                                 {% endif %}
-                                <div>
+                                <div class="class-summary-line">
                                   {% for item in img.class_summary %}
-                                    {{ item.name }}{% if item.confidence_pct is defined %} ({{ item.confidence_pct }}%){% endif %}{% if not loop.last %} · {% endif %}
+                                    {% set class_key = (item.name or '')|lower %}
+                                    <span class="class-label class-label-{{ class_key }}">
+                                      {{ item.name }}{% if item.confidence_pct is defined %} ({{ item.confidence_pct }}%){% endif %}
+                                    </span>{% if not loop.last %}<span class="class-label-sep"> · </span>{% endif %}
                                   {% endfor %}
                                 </div>
                               </div>

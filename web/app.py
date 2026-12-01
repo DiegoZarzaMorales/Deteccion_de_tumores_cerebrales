@@ -2,6 +2,7 @@
 # FRONTEND WEB SENCILLO (Flask + HTML)
 # ============================================================
 
+import json
 import os
 import re
 import shutil
@@ -570,6 +571,173 @@ def guardar_figura_prediccion(
     return f"/static/results/{filename}"
 
 
+def _meta_path_from_result_src(img_src):
+    """Ruta del JSON auxiliar junto al PNG de resultado."""
+    if not img_src:
+        return None
+    rel = str(img_src).replace("\\", "/")
+    marker = "/static/results/"
+    idx = rel.find(marker)
+    if idx < 0:
+        return None
+    filename = rel[idx + len(marker) :]
+    if not filename:
+        return None
+    stem, _ext = os.path.splitext(filename)
+    return os.path.join(RESULTS_FOLDER, f"{stem}.meta.json")
+
+
+def _normalizar_class_summary(class_summary):
+    """Deja solo clases presentes con nombre y % para historial."""
+    normalized = []
+    if not class_summary:
+        return normalized
+    for item in class_summary:
+        if not isinstance(item, dict):
+            continue
+        name = (item.get("name") or "").strip().upper()
+        if name not in {"NCR", "ED", "ET"}:
+            continue
+        entry = {"id": int(item.get("id") or 0), "name": name}
+        if item.get("confidence_pct") is not None:
+            try:
+                entry["confidence_pct"] = int(round(float(item["confidence_pct"])))
+            except (TypeError, ValueError):
+                pass
+        normalized.append(entry)
+    return normalized
+
+
+def guardar_meta_resultado(img_src, area, area_mm2, class_summary=None):
+    """Persiste tamaño y clases presentes junto al PNG (para historial)."""
+    meta_path = _meta_path_from_result_src(img_src)
+    if not meta_path:
+        return
+    try:
+        _ensure_runtime_directories()
+        with open(meta_path, "w", encoding="utf-8") as meta_file:
+            json.dump(
+                {
+                    "src": img_src,
+                    "area": int(area or 0),
+                    "area_mm2": area_mm2,
+                    "class_summary": _normalizar_class_summary(class_summary),
+                },
+                meta_file,
+                ensure_ascii=False,
+            )
+    except OSError:
+        pass
+
+
+def cargar_meta_resultado(img_src):
+    """Lee el meta de tamaño/clases si existe en disco."""
+    meta_path = _meta_path_from_result_src(img_src)
+    if not meta_path or not os.path.isfile(meta_path):
+        return None
+    try:
+        with open(meta_path, "r", encoding="utf-8") as meta_file:
+            data = json.load(meta_file)
+        if not isinstance(data, dict):
+            return None
+        return {
+            "area": int(data.get("area") or 0),
+            "area_mm2": data.get("area_mm2"),
+            "class_summary": _normalizar_class_summary(data.get("class_summary")),
+        }
+    except (OSError, json.JSONDecodeError, TypeError, ValueError):
+        return None
+
+
+def serializar_result_images(images_out):
+    """Guarda por imagen: ruta + área WT + clases presentes con %."""
+    payload = []
+    for img in images_out:
+        src = img.get("src")
+        if not src:
+            continue
+        area = int(img.get("area") or 0)
+        area_mm2 = img.get("area_mm2")
+        class_summary = _normalizar_class_summary(img.get("class_summary"))
+        guardar_meta_resultado(src, area, area_mm2, class_summary=class_summary)
+        payload.append(
+            {
+                "src": src,
+                "area": area,
+                "area_mm2": area_mm2,
+                "class_summary": class_summary,
+            }
+        )
+    return json.dumps(payload, ensure_ascii=False) if payload else None
+
+
+def parsear_result_images(raw):
+    """Lee result_images (JSON nuevo o 'src|src' antiguo) y completa desde meta en disco."""
+    if not raw:
+        return []
+    text = str(raw).strip()
+    if not text:
+        return []
+
+    entries = []
+    if text.startswith("["):
+        try:
+            data = json.loads(text)
+        except json.JSONDecodeError:
+            data = None
+        if isinstance(data, list):
+            for item in data:
+                if isinstance(item, str) and item:
+                    entries.append(
+                        {
+                            "src": item,
+                            "area": 0,
+                            "area_mm2": None,
+                            "class_summary": [],
+                            "legacy_missing_area": True,
+                        }
+                    )
+                elif isinstance(item, dict) and item.get("src"):
+                    area = int(item.get("area") or 0)
+                    entries.append(
+                        {
+                            "src": item["src"],
+                            "area": area,
+                            "area_mm2": item.get("area_mm2"),
+                            "class_summary": _normalizar_class_summary(
+                                item.get("class_summary")
+                            ),
+                            "legacy_missing_area": area <= 0 and item.get("area") is None,
+                        }
+                    )
+    else:
+        entries = [
+            {
+                "src": src,
+                "area": 0,
+                "area_mm2": None,
+                "class_summary": [],
+                "legacy_missing_area": True,
+            }
+            for src in text.split("|")
+            if src
+        ]
+
+    for entry in entries:
+        meta = cargar_meta_resultado(entry.get("src"))
+        if meta:
+            if int(entry.get("area") or 0) <= 0 and int(meta.get("area") or 0) > 0:
+                entry["area"] = int(meta["area"])
+                entry["area_mm2"] = meta.get("area_mm2")
+                entry["legacy_missing_area"] = False
+            if not entry.get("class_summary") and meta.get("class_summary"):
+                entry["class_summary"] = meta["class_summary"]
+        if int(entry.get("area") or 0) > 0:
+            entry["legacy_missing_area"] = False
+        entry.setdefault("class_summary", [])
+    return entries
+
+
 def extraer_estadisticas_dicom(dcm_path, mascara):
     """Extrae métricas básicas útiles para el clínico."""
     try:
@@ -820,12 +988,34 @@ def notes():
             Note.title.ilike(like) | Note.patient_id.ilike(like)
         )
     user_notes = query.order_by(Note.updated_at.desc()).all()
+
+    # Notas con patient_id cuyo paciente no existe en el historial del usuario.
+    linked_patient_ids = {
+        note.patient_id for note in user_notes if note.patient_id
+    }
+    existing_patient_ids = set()
+    if linked_patient_ids:
+        existing_patient_ids = {
+            row[0]
+            for row in (
+                db.session.query(PatientStudy.patient_id)
+                .filter(
+                    PatientStudy.user_id == current_user.id,
+                    PatientStudy.patient_id.in_(linked_patient_ids),
+                )
+                .distinct()
+                .all()
+            )
+        }
+    missing_patient_ids = linked_patient_ids - existing_patient_ids
+
     return render_template(
         "notes.html",
         notes=user_notes,
         selected_patient_id=selected_patient_id,
         search_query=search_query if not search_error else (raw_q or ""),
         search_error=search_error,
+        missing_patient_ids=missing_patient_ids,
     )
 
 
@@ -1037,6 +1227,7 @@ def patient_history():
         )
         if study.patient_name and not group["patient_name"]:
             group["patient_name"] = study.patient_name
+        study.result_image_entries = parsear_result_images(study.result_images)
         group["studies"].append(study)
 
     return render_template(
@@ -1317,7 +1508,6 @@ def predict():
         )
 
     if summary.num_images > 0:
-        result_image_paths = [img["src"] for img in images_out if img.get("src")]
         existing_study = PatientStudy.query.filter_by(user_id=current_user.id, patient_id=patient_id).order_by(PatientStudy.created_at.desc()).first()
         study = PatientStudy(
             user_id=current_user.id,
@@ -1332,7 +1522,7 @@ def predict():
                 f"Imágenes analizadas: {summary.num_images}; "
                 f"Con tumor: {summary.num_with_tumor}"
             ),
-            result_images='|'.join(result_image_paths) if result_image_paths else None,
+            result_images=serializar_result_images(images_out),
         )
         db.session.add(study)
         db.session.commit()
