@@ -1,0 +1,35 @@
+# Despliegue en Railway
+
+## 1. Publicar los cambios
+
+Guarda y sube estos cambios a GitHub. Railway desplegará automáticamente la rama conectada cuando detecte el `Dockerfile`.
+
+## 2. Crear el servicio y el almacenamiento
+
+1. En Railway, crea un proyecto con **Deploy from GitHub repo** y selecciona este repositorio.
+2. En el servicio, agrega un **Volume** con Mount Path `/data`.
+3. En **Settings → Networking**, usa **Generate Domain** para obtener la URL pública HTTPS.
+
+El volumen conserva la base de datos, imágenes de resultados y modelos entre despliegues. Los archivos DICOM subidos se guardan temporalmente y se eliminan al terminar el procesamiento.
+
+## 3. Variables de entorno
+
+Configura `SECRET_KEY` en **Service → Variables** con una clave aleatoria larga y privada. Puedes generarla localmente con:
+
+```bash
+python -c "import secrets; print(secrets.token_hex(32))"
+```
+
+No publiques esa clave ni la guardes en GitHub. El Dockerfile configura las rutas de `/data`; Railway proporciona `PORT` automáticamente.
+
+## 4. Comprobar el servicio
+
+Abre `https://TU-DOMINIO/healthz`. Debe responder `{"status":"ok"}`.
+
+## Modelo de IA
+
+El contenedor puede iniciar sin pesos, pero la predicción no estará disponible hasta que `best_model.pth` exista en `/data/models/best_model.pth`. El modelo no se incluye en el repositorio ni en la imagen Docker porque es demasiado grande; descárgalo desde el enlace de Google Drive indicado en el README y colócalo en el volumen persistente.
+
+## Privacidad
+
+Antes de usar estudios reales, revisa el consentimiento, el tratamiento de datos identificables en los DICOM y los controles de acceso. La herramienta es de apoyo y no sustituye la evaluación de un profesional médico.

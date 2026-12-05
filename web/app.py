@@ -51,9 +51,16 @@ from .models import db, User, LoginHistory, Note, PatientStudy
 # Configuración de rutas, modelos
 # ------------------------------------------------------------
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-UPLOAD_FOLDER = os.path.join(BASE_DIR, "uploads")
-RESULTS_FOLDER = os.path.join(BASE_DIR, "static", "results")
-MODELS_DIR = os.path.join(BASE_DIR, "models")
+DATA_DIR = os.path.abspath(os.environ.get("DATA_DIR", BASE_DIR))
+UPLOAD_FOLDER = os.path.abspath(
+    os.environ.get("UPLOAD_DIR", os.path.join(BASE_DIR, "uploads"))
+)
+RESULTS_FOLDER = os.path.abspath(
+    os.environ.get("RESULTS_DIR", os.path.join(BASE_DIR, "static", "results"))
+)
+MODELS_DIR = os.path.abspath(
+    os.environ.get("MODELS_DIR", os.path.join(BASE_DIR, "models"))
+)
 MODEL_PATH = os.path.join(MODELS_DIR, "best_model.pth")
 DEFAULT_MODEL_WEIGHTS = "best_model.pth"
 # ---------------------------------------------------------------------------
@@ -74,10 +81,19 @@ if _env_model_picker is not None:
         "true",
         "yes",
     }
-DATABASE_PATH = os.path.join(BASE_DIR, "tumores_cerebrales.db")
+DATABASE_PATH = os.path.abspath(
+    os.environ.get(
+        "DATABASE_PATH", os.path.join(DATA_DIR, "tumores_cerebrales.db")
+    )
+)
 
-os.makedirs(UPLOAD_FOLDER, exist_ok=True)
-os.makedirs(RESULTS_FOLDER, exist_ok=True)
+for runtime_dir in (
+    UPLOAD_FOLDER,
+    RESULTS_FOLDER,
+    MODELS_DIR,
+    os.path.dirname(DATABASE_PATH),
+):
+    os.makedirs(runtime_dir, exist_ok=True)
 
 
 def _ensure_runtime_directories():
@@ -119,12 +135,23 @@ app = Flask(
 )
 
 # Configuración de seguridad y BD
-app.config['SECRET_KEY'] = os.environ.get('SECRET_KEY', 'dev-secret-key-change-in-production')
-app.config['SQLALCHEMY_DATABASE_URI'] = f'sqlite:///{DATABASE_PATH}'
-app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
+IS_PRODUCTION = bool(os.environ.get("RAILWAY_ENVIRONMENT"))
+secret_key = os.environ.get("SECRET_KEY")
+if IS_PRODUCTION and not secret_key:
+    raise RuntimeError("Configura SECRET_KEY en las variables del servicio Railway.")
+app.config["SECRET_KEY"] = secret_key or "dev-secret-key-change-in-production"
+app.config["SQLALCHEMY_DATABASE_URI"] = f"sqlite:///{DATABASE_PATH}"
+app.config["SQLALCHEMY_TRACK_MODIFICATIONS"] = False
 
 # Configuración de sesiones para máxima compatibilidad
-app.config['SESSION_COOKIE_SECURE'] = False  # Set to True in production with HTTPS
+secure_cookie = os.environ.get(
+    "SESSION_COOKIE_SECURE", "true" if IS_PRODUCTION else "false"
+)
+app.config["SESSION_COOKIE_SECURE"] = secure_cookie.strip().lower() in {
+    "1",
+    "true",
+    "yes",
+}
 app.config['SESSION_COOKIE_HTTPONLY'] = True
 app.config['SESSION_COOKIE_SAMESITE'] = 'Lax'
 # Sesión de navegador: no hay acceso persistente sin volver a escribir la contraseña.
@@ -1107,6 +1134,13 @@ def pfp_default(filename):
     return send_from_directory(os.path.join(BASE_DIR, 'static', 'images', 'pfp-default'), filename)
 
 
+@app.route("/static/results/<path:filename>")
+@login_required
+def serve_result_image(filename):
+    """Sirve resultados de análisis guardados en el almacenamiento persistente."""
+    return send_from_directory(RESULTS_FOLDER, filename)
+
+
 @app.route("/profile/avatar/<int:user_id>")
 @login_required
 def serve_profile_avatar(user_id):
@@ -1187,6 +1221,12 @@ def index():
     if current_user.is_authenticated:
         return redirect(url_for("main_menu"))
     return redirect(url_for("login"))
+
+
+@app.route("/healthz", methods=["GET"])
+def healthcheck():
+    """Endpoint público para comprobar que la aplicación responde."""
+    return jsonify({"status": "ok"}), 200
 
 
 @app.route("/history", methods=["GET"])

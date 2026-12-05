@@ -34,9 +34,7 @@ scikit-image==0.26.0
 scikit-learn==1.8.0
 scipy==1.17.1
 
-# Deep Learning - PyTorch with CUDA 12.6
-torch==2.11.0+cu126
-torchvision==0.26.0+cu126
+# PyTorch CPU se instala desde el índice oficial en el Dockerfile.
 
 # Visualization & Analysis
 matplotlib==3.10.9
@@ -87,3 +85,6 @@ pyparsing==3.3.2
 
 # System
 colorama==0.4.6
+
+# Servidor WSGI de producción
+gunicorn==23.0.0
