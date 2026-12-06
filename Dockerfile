@@ -5,7 +5,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     MPLBACKEND=Agg \
     DATA_DIR=/data \
     RESULTS_DIR=/data/results \
-    MODELS_DIR=/data/models \
+    MODELS_DIR=/app/models \
     UPLOAD_DIR=/tmp/tumoria_uploads
 
 WORKDIR /app

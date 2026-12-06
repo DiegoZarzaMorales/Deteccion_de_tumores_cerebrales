@@ -10,7 +10,7 @@ Guarda y sube estos cambios a GitHub. Railway desplegará automáticamente la ra
 2. En el servicio, agrega un **Volume** con Mount Path `/data`.
 3. En **Settings → Networking**, usa **Generate Domain** para obtener la URL pública HTTPS.
 
-El volumen conserva la base de datos, imágenes de resultados y modelos entre despliegues. Los archivos DICOM subidos se guardan temporalmente y se eliminan al terminar el procesamiento.
+El volumen conserva la base de datos y las imágenes de resultados entre despliegues. Los archivos DICOM subidos se guardan temporalmente y se eliminan al terminar el procesamiento. El modelo se empaqueta en la imagen Docker desde Git LFS.
 
 ## 3. Variables de entorno
 
@@ -28,7 +28,7 @@ Abre `https://TU-DOMINIO/healthz`. Debe responder `{"status":"ok"}`.
 
 ## Modelo de IA
 
-El contenedor puede iniciar sin pesos, pero la predicción no estará disponible hasta que `best_model.pth` exista en `/data/models/best_model.pth`. El modelo no se incluye en el repositorio ni en la imagen Docker porque es demasiado grande; descárgalo desde el enlace de Google Drive indicado en el README y colócalo en el volumen persistente.
+`models/best_model.pth` se versiona mediante Git LFS y se incluye en la imagen Docker. El contenedor lo carga desde `/app/models/best_model.pth`. Cuando cambies el modelo, actualiza el archivo con Git LFS y sube el cambio a GitHub para iniciar un nuevo despliegue. Los checkpoints de entrenamiento no se copian a la imagen.
 
 ## Privacidad
 
