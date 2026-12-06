@@ -15,6 +15,9 @@ brats_data
 *.h5
 *.hdf5
 *.pth
+!models/best_model.pth
 *.pt
 *.db
+models/epoch_checkpoints
+models/epoch_tests
 runs
