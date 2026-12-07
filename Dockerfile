@@ -22,4 +22,6 @@ RUN python -m pip install --no-cache-dir --upgrade pip \
 
 COPY . .
 
+RUN python -c "from urllib.request import urlretrieve; urlretrieve('https://media.githubusercontent.com/media/DiegoZarzaMorales/Deteccion_de_tumores_cerebrales/main/models/best_model.pth', '/app/models/best_model.pth')"
+
 CMD ["sh", "-c", "gunicorn --bind 0.0.0.0:${PORT:-8080} --workers 1 --threads 4 --timeout 300 web_app:app"]

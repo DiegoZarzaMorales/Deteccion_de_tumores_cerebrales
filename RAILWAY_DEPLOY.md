@@ -28,7 +28,7 @@ Abre `https://TU-DOMINIO/healthz`. Debe responder `{"status":"ok"}`.
 
 ## Modelo de IA
 
-`models/best_model.pth` se versiona mediante Git LFS y se incluye en la imagen Docker. El contenedor lo carga desde `/app/models/best_model.pth`. Cuando cambies el modelo, actualiza el archivo con Git LFS y sube el cambio a GitHub para iniciar un nuevo despliegue. Los checkpoints de entrenamiento no se copian a la imagen.
+`models/best_model.pth` se versiona mediante Git LFS. Como el checkout de Railway puede entregar el puntero de LFS en vez del binario, el Dockerfile descarga el objeto real desde GitHub durante la construcción y lo deja en `/app/models/best_model.pth`. Cuando cambies el modelo, sube el nuevo objeto LFS a GitHub y vuelve a desplegar. Los checkpoints de entrenamiento no se copian a la imagen.
 
 ## Privacidad
 
